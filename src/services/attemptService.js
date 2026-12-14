@@ -1,4 +1,5 @@
 import { supabase } from '../supabase/client';
+import { isLocalSandboxEnabled } from './contestService';
 
 /**
  * Attempt Service
@@ -95,25 +96,27 @@ export async function checkExistingAttempt(contestId, participantId) {
     };
   }
 
-  // 2. Query Supabase RPC helper or attempts table
-  try {
-    // Try RPC first
-    const { data: rpcData, error: rpcError } = await supabase
-      .rpc('check_participant_attempt', {
-        p_contest_id: contestId,
-        p_participant_id: participantId
-      });
+  // 2. Query Supabase RPC helper or attempts table (skip when local sandbox is active)
+  if (!isLocalSandboxEnabled()) {
+    try {
+      // Try RPC first
+      const { data: rpcData, error: rpcError } = await supabase
+        .rpc('check_participant_attempt', {
+          p_contest_id: contestId,
+          p_participant_id: participantId
+        });
 
-    if (!rpcError && rpcData && rpcData.length > 0) {
-      const row = rpcData[0];
-      return {
-        hasAttempt: true,
-        status: row.status,
-        attempt: row
-      };
+      if (!rpcError && rpcData && rpcData.length > 0) {
+        const row = rpcData[0];
+        return {
+          hasAttempt: true,
+          status: row.status,
+          attempt: row
+        };
+      }
+    } catch (err) {
+      console.warn('[attemptService] RPC check_participant_attempt error:', err.message);
     }
-  } catch (err) {
-    console.warn('[attemptService] RPC check_participant_attempt error:', err.message);
   }
 
   // 3. Check local in-progress attempt
@@ -153,24 +156,26 @@ export async function createAttempt({ contestId, participantId, studentName }) {
   const startedAt = new Date().toISOString();
 
   try {
-    const { error } = await supabase
-      .from('attempts')
-      .insert({
-        id: attemptId,
-        contest_id: contestId,
-        participant_id: participantId,
-        student_name: trimmedName,
-        status: 'in_progress',
-        started_at: startedAt
-      });
+    if (!isLocalSandboxEnabled()) {
+      const { error } = await supabase
+        .from('attempts')
+        .insert({
+          id: attemptId,
+          contest_id: contestId,
+          participant_id: participantId,
+          student_name: trimmedName,
+          status: 'in_progress',
+          started_at: startedAt
+        });
 
-    if (error) {
-      // PostgreSQL code 23505 = unique_violation (contest_id, participant_id)
-      if (error.code === '23505') {
-        throw new Error('ALREADY_ATTEMPTED');
+      if (error) {
+        // PostgreSQL code 23505 = unique_violation (contest_id, participant_id)
+        if (error.code === '23505') {
+          throw new Error('ALREADY_ATTEMPTED');
+        }
+        console.error('[attemptService] createAttempt error:', error);
+        throw new Error(error.message || 'ATTEMPT_CREATION_FAILED');
       }
-      console.error('[attemptService] createAttempt error:', error);
-      throw new Error(error.message || 'ATTEMPT_CREATION_FAILED');
     }
 
     const data = {

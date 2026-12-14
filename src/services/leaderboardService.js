@@ -27,6 +27,10 @@ export const leaderboardService = {
    * @returns {Promise<Array<any>>}
    */
   async getWeeklyLeaderboard(contestId, searchQuery = '', currentUserSubmission = null) {
+    if (isLocalSandboxEnabled()) {
+      return getMockWeeklyWithFilter(searchQuery, currentUserSubmission);
+    }
+
     try {
       let query = supabase
         .from('weekly_leaderboard')
@@ -113,6 +117,10 @@ export const leaderboardService = {
    * @returns {Promise<Array<any>>}
    */
   async getOverallLeaderboard(searchQuery = '') {
+    if (isLocalSandboxEnabled()) {
+      return getMockOverallWithFilter(searchQuery);
+    }
+
     try {
       const { data, error } = await supabase
         .from('overall_leaderboard')

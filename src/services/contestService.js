@@ -20,6 +20,10 @@ export const contestService = {
    * Returns null if no contest is active.
    */
   async getActiveContest() {
+    if (isLocalSandboxEnabled()) {
+      return { ...MOCK_CURRENT_CONTEST, isSandbox: true };
+    }
+
     try {
       const { data, error } = await supabase
         .from('contests')
